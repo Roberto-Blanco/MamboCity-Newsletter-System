@@ -7,7 +7,7 @@ This project documents how I set up a cost-effective, high-deliverability newsle
 - [mailster-amazonses](https://github.com/EverPress/mailster-amazonses) for automated bounce and complaint handling via SNS
 - Google Analytics via MonsterInsights for full reader behaviour tracking beyond the email
 
-The solution sends approximately monthly campaigns to ~9,000 opted-in subscribers directly from WordPress, with automated bounce and complaint handling and three independent analytics layers that outperform any commercial email platform.
+The solution sends approximately monthly campaigns to ~8,600 opted-in subscribers directly from WordPress, with automated bounce and complaint handling and three independent analytics layers that outperform any commercial email platform.
 
 ---
 
@@ -17,6 +17,8 @@ Mailster connects directly to Amazon SES via IAM credentials. Bounce and complai
 
 > **Mailster (Create) → Amazon SES (Deliver) → SNS (Notify) → Mailster (Suppress)**
 
+![Newsletter workflow: Mailster creates, Amazon SES delivers, Amazon SNS notifies, Mailster suppresses](workflow-diagram.png)
+
 **Note:** FluentSMTP was used in the initial configuration as a routing bridge but was subsequently removed. Mailster now connects to SES directly via IAM credentials, which simplified the architecture and improved reliability.
 
 ---
@@ -25,27 +27,30 @@ Mailster connects directly to Amazon SES via IAM credentials. Bounce and complai
 
 | Component | Cost |
 |---|---|
-| Mailster licence | $199 one-off (CodeCanyon) |
+| Mailster Professional plan | $118.80 per year incl. VAT (about £89), renewed annually |
 | Amazon SES | ~$0.10 per 1,000 emails |
-| Cost per send to 9,000 subscribers | ~$0.90 (~£0.72) |
-| Annual cost (approx. monthly sends) | ~£9 per year |
+| Cost per send to ~8,600 subscribers | ~$0.86 (~£0.69) |
+| SES for approx. monthly sends | ~£9 per year |
+| **Total running cost** | **~£98 per year** |
 
-### vs Commercial Platforms (9,000 subscribers)
+Mailster was originally bought as a one-off CodeCanyon licence. It moved to the annual Professional plan in November 2026 to keep receiving updates and support.
 
-| Platform | Monthly cost | Annual saving vs this solution |
-|---|---|---|
-| Mailchimp | ~£87–107 | ~£1,071–1,431 |
-| Constant Contact Standard | ~£128 | ~£1,527 |
-| Constant Contact Premium | ~£220 | ~£2,631 |
-| Klaviyo | ~£100–150 | ~£1,191–1,791 |
-| **This solution (AWS SES)** | **~£0.72 per send** | **Baseline** |
+### vs Commercial Platforms (~9,000 subscribers)
+
+| Platform | Monthly cost | Annual cost | Annual saving vs this solution |
+|---|---|---|---|
+| Mailchimp | ~£87–107 | ~£1,044–1,284 | ~£946–1,186 |
+| Constant Contact Standard | ~£128 | ~£1,536 | ~£1,438 |
+| Constant Contact Premium | ~£220 | ~£2,640 | ~£2,542 |
+| Klaviyo | ~£100–150 | ~£1,200–1,800 | ~£1,102–1,702 |
+| **This solution (Mailster + AWS SES)** | **~£8** | **~£98** | **Baseline** |
 
 ---
 
 ## Tech Stack
 
 - WordPress (self-hosted via SiteGround)
-- Mailster (premium plugin, $199 one-off licence)
+- Mailster 4.1 (premium plugin, annual Professional plan)
 - mailster-amazonses v3.0.0 (EverPress add-on for SNS bounce/complaint handling)
 - Amazon Simple Email Service (SES): eu-west-2 (London)
 - Amazon SNS: ses-bounce-v2 and ses-complaint-v2 topics
@@ -71,7 +76,7 @@ Mailster connects directly to Amazon SES via IAM credentials. Bounce and complai
 
 ### 2. Mailster Configuration & SES Integration
 
-- Mailster premium plugin installed via CodeCanyon
+- Mailster premium plugin installed (originally via CodeCanyon, now on the annual Professional plan)
 - ~9,000 subscribers uploaded via CSV
 - Mailing lists created and configured
 - Opt-in forms and profile update pages set up
@@ -147,11 +152,11 @@ This system delivers three independent analytics layers that exceed what any com
 
 **Advantage over commercial platforms:** Mailchimp, Constant Contact and Klaviyo track only what happens inside the email (opens and link clicks). This system additionally captures full reader behaviour on the newsletter page, providing a complete picture from email open through to action taken.
 
-### Performance (as of November 2026)
+### Performance (as of December 2026)
 
 | Metric | Value |
 |---|---|
-| Subscribers | ~9,000 |
+| Subscribers | ~8,600 (December 2026 send) |
 | Campaigns sent | 27+ |
 | Typical delivery rate | 99%+ |
 | Open rate | 40–49% (industry average: 20–25%) |
@@ -186,6 +191,20 @@ switch ( isset( $message->notificationType ) ? $message->notificationType : $mes
 ```
 Also confirmed that SNS subscriptions must have Raw message delivery disabled, so the SNS envelope (including the `Type: Notification` wrapper) is preserved for the plugin to parse correctly.
 
+### Keeping the Bounce Fix After Plugin Updates
+**Challenge:** The `eventType` fix above lives inside the mailster-amazonses plugin file. A plugin update replaces that file, which would silently switch bounce and complaint handling off again.
+
+**Solution:** After every update to the Amazon SES add-on, the fix is checked (search the plugin file for `eventType`) and a test is sent to the SES simulator addresses (`bounce@simulator.amazonses.com` should become Hardbounced, `complaint@simulator.amazonses.com` should become Unsubscribed). A longer-term option is to switch SES to identity-level notifications, which use `notificationType` and work with the unmodified plugin.
+
+### Unsubscribe Page Showing the Wrong Subscriber
+**Challenge:** In December 2026 a subscriber reported that the unsubscribe page showed another subscriber's email address. Investigation showed the server sent the page with an empty form, and Mailster's block form script then asked a REST endpoint who the visitor was and filled in the form with the answer. That answer was not reliably the person whose link had been opened. The same lookup also supplied the hidden subscriber code that Mailster needs before it will unsubscribe anyone.
+
+**Solution:** Fixed in the site's own theme rather than by editing Mailster, so plugin updates cannot undo it:
+- The prefill lookup now returns nothing, so signup and unsubscribe forms never show anyone's details.
+- The hidden subscriber code is taken from the visitor's own unsubscribe link (`/unsubscribe/{code}/{campaign}/`), so it can only belong to the person who opened that link.
+
+Both changes were tested end to end against live unsubscribe links.
+
 ---
 
 ## Best Practices Implemented
@@ -207,6 +226,7 @@ Also confirmed that SNS subscriptions must have Raw message delivery disabled, s
 - **DMARC policy**: currently `p=none` (monitoring only). DMARC aggregate reports are monitored through Postmark; the policy will be tightened to `p=quarantine`, then `p=reject`, once the reports show all legitimate mail passing
 - **IAM permissions**: the sending user currently has the `AmazonSESFullAccess` managed policy. To be replaced with a custom least-privilege policy allowing only the sending and quota actions Mailster needs
 - **Key rotation**: rotate the IAM access keys periodically and update them in Mailster delivery settings
+- **Plugin patch**: the `eventType` fix in the Amazon SES add-on must be checked after every add-on update (see Challenges). Moving SES to identity-level notifications would remove the need for the patch
 
 ---
 
