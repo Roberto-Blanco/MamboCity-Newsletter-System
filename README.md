@@ -27,13 +27,14 @@ Mailster connects directly to Amazon SES via IAM credentials. Bounce and complai
 
 | Component | Cost |
 |---|---|
-| Mailster Professional plan | $118.80 per year incl. VAT (about £89), renewed annually |
+| Mailster original licence | $199 one-off (CodeCanyon) |
+| Mailster Professional plan | $118.80 per year incl. VAT (about £89), from November 2026 |
 | Amazon SES | ~$0.10 per 1,000 emails |
 | Cost per send to ~8,600 subscribers | ~$0.86 (~£0.69) |
 | SES for approx. monthly sends | ~£9 per year |
 | **Total running cost** | **~£98 per year** |
 
-Mailster was originally bought as a one-off CodeCanyon licence. It moved to the annual Professional plan in November 2026 to keep receiving updates and support.
+The running cost above excludes the original $199 licence. Mailster moved to the annual Professional plan in November 2026 to keep receiving updates and support.
 
 ### vs Commercial Platforms (~9,000 subscribers)
 
